@@ -1,6 +1,6 @@
 # Qwen4-35B-A3B on one GB10, 1.6 times faster
 
-How to serve Qwen4-35B-A3B in 4 bits on a single GB10 (NVIDIA DGX Spark and its siblings, 128 GB) with the full 262,144-token window, images, tool calls and 14 requests at a time. CArouter's own server runs this setup.
+How to serve Qwen4-35B-A3B in 4 bits on a single GB10 (NVIDIA DGX Spark and its siblings, 128 GB) with a 262,144-token window, images, tool calls and 14 requests at a time. The model itself goes to 1,048,576 tokens: see Limits. CArouter's own server runs this setup.
 
 ## What it gives
 
@@ -67,6 +67,7 @@ Two flags make Qwen3.6-35B-A3B NVFP4 write more than twice as fast in long conve
 
 ## Limits
 
+- The window is set to 262,144 tokens, a quarter of the model's 1,048,576. We chose it to serve 14 requests at a time and to match the model it replaced. We tested this setup on documents of up to 200,000 tokens. The cache has room for 1.39 million, so a longer window may fit: we have not tried it here.
 - It needs a development build of vLLM, pinned here by digest. No release runs all of it at the time of writing (December 2026).
 - The figures come from GB10s with nothing else running. Drivers 580.178.04 and 580.196.07.
 - `measure/` holds some of the scripts behind the figures: `loadtest.py` (a mixed load; its lengths are invented, close in average to those we used), `ctx.py` (speed by context length), `long.py` (long documents), `french.py`, `lossless.py` (whether drafting changes what the model says) and `pair.py` (two models compared question by question). IFEval, GPQA Diamond and BFCL are those of [Inspect Evals](https://github.com/UKGovernmentBEIS/inspect_evals). To repeat the long documents, with the server running:
