@@ -16,7 +16,7 @@ This page is the whole road: the question, the bets we wrote down before testing
 
 *Writing code at temperature 0.7. A token is a word or a piece of one. A draft is a tiny model that guesses the next tokens for the large one to check ([second choice](#2-a-draft-that-guesses-four-tokens-at-once)).*
 
-*The first row already has the one option we mention above, an output head in 4 bits for the draft. Without it, the build as published wrote 56 tokens a second for one request and 343 for fourteen. Each row was measured on a different GB10: the same setup on two of them differed by 2 to 3%. Qwen3.6 ran on vLLM 0.32.0, the release our server used, and Qwen4 on the nightly pinned below.*
+*The first row already has the one option we mention above, an output head in 4 bits for the draft. Without it, the build as published wrote 56 tokens a second for one request and 343 for fourteen, on vLLM 0.36.0rc2, where the option gave 66 and 374. Each row was measured on a different GB10: the same setup on two of them differed by 2 to 3%. Qwen3.6 ran on vLLM 0.32.0, the release our server used, and Qwen4 on the nightly pinned below.*
 
 **Contents:** [Run it](#run-it) · [What one machine does now](#what-one-machine-does-now) · [One number rules the machine](#one-number-rules-the-machine) · [The rules we set ourselves](#the-rules-we-set-ourselves) · [Four choices](#four-choices) · [Filling the machine](#filling-the-machine) · [Did we break the model?](#did-we-break-the-model) · [What the old model taught us](#what-the-old-model-taught-us) · [What we predicted, what we found](#what-we-predicted-what-we-found) · [Dead ends](#dead-ends) · [The gap we know we have](#the-gap-we-know-we-have) · [What we would try next](#what-we-would-try-next) · [Repeat the measurements](#repeat-the-measurements) · [Credits](#credits-and-licences)
 
@@ -101,7 +101,7 @@ A draft is a tiny model that guesses what comes next. The large model checks all
 
 Qwen4 ships with a draft that makes its guesses one after another. [DFlash2](https://huggingface.co/prexon-ai/Qwen4-35B-A3B-NVFP4-DFlash2) guesses a whole block in one small pass. On the same weights and the same machine, four guesses took us to 105, 247 and 464 tokens a second: 26%, 21% and 12% more.
 
-The published results on this machine contradicted each other. [One tester](https://github.com/vllm-project/vllm/pull/72364#issuecomment-7599339125), with five guesses, gained 52% at one request, 7% at four and 28% at eight. [WIVEB](https://github.com/WIVEB/qwen4-35b-a3b-dgx-spark), with seven, lost speed from four requests on. Our tests point to depth:
+The published results on this machine contradicted each other. [One tester](https://github.com/vllm-project/vllm/pull/72364#issuecomment-7599339125), with five guesses, gained 52% at one request, 7% at four and 28% at eight. [WIVEB](https://github.com/WIVEB/qwen4-35b-a3b-dgx-spark), with seven, saw the gain all but vanish from four requests on: slightly slower or slightly faster depending on the setup. Our tests point to depth:
 
 | Tokens a second on code | 1 request | 4 requests | 14 requests |
 |---|---|---|---|
@@ -114,7 +114,7 @@ The published results on this machine contradicted each other. [One tester](http
 
 A guess only counts if every guess before it was right. Drafting seven at a time, the first was kept 68% of the time, the fourth 20%, the seventh 6%. Meanwhile every guess, kept or thrown away, brings its own work. For a server that sees everything, four is where the curve bends.
 
-How much a draft brings depends on what you write. The same setup keeps 4.7 tokens a step on easy code, 3.0 on a mixed load, 2.4 on English prose and 2.2 on French. Whoever quotes code alone, as our first table does, shows its best side. On prose, one request writes 92 to 96 tokens a second in English and 86 to 91 in French, where Qwen3.6 as we served it writes 104 to 107 and 102 to 105. On a mix of prose and code, four requests write 205 to 213 together (Qwen3.6: 228 to 235) and fourteen write 395 to 412 (397 to 401).
+How much a draft brings depends on what you write. The same setup keeps 4.7 tokens a step on easy code, 3.0 on a mixed load, 2.4 on English prose and 2.2 on French. Whoever quotes code alone, as our first table does, shows its best side. On prose, one request writes 92 to 96 tokens a second in English and 86 to 91 in French, where Qwen3.6 with the flags we served it with, on the same nightly, writes 104 to 107 and 102 to 105. On a mix of prose and code, four requests write 205 to 213 together (Qwen3.6: 228 to 235) and fourteen write 395 to 412 (397 to 401).
 
 ### 3. An output head in 4 bits
 
@@ -188,7 +188,7 @@ Rule five asked us to give Qwen3.6 every improvement that could apply to it. Two
 --kv-cache-dtype fp8 --mamba-ssm-cache-dtype float16
 ```
 
-At 100,000 tokens of conversation, Qwen3.6-35B-A3B went from 33 tokens a second to 77 (NVIDIA's NVFP4 build on vLLM 0.32.0). It turned out that 8 bits for the conversation cache do more than save memory. The engine's usual attention code, FlashAttention, does not take that format, so it switches to a kernel NVIDIA wrote, shipped in FlashInfer. With that flag alone changed, what 100,000 tokens of conversation add to a step fell from 47 milliseconds to 6 or 7, far more than halving the bytes explains. We had avoided the flag because someone had once reported garbled text with a neighbouring setting. We never saw any.
+At 100,000 tokens of conversation, Qwen3.6-35B-A3B went from 33 tokens a second to 77 (NVIDIA's NVFP4 build on vLLM 0.32.0). It turned out that 8 bits for the conversation cache do more than save memory. The engine's usual attention code, FlashAttention, does not take that format, so it switches to a kernel NVIDIA wrote, shipped in FlashInfer. With that flag alone changed, on the nightly, what 100,000 tokens of conversation add to a step fell from 47 milliseconds to 6 or 7, far more than halving the bytes explains. We had avoided the flag because someone had once reported garbled text with a neighbouring setting. We never saw any.
 
 On short code prompts, those two flags even put the old model ahead of the new one: 126, 293 and 582 tokens a second. Under full load, on the same nightly as Qwen4, it completes 782 requests where Qwen4 completes 820: too close to call. With only two requests in flight it is ahead, 188 completed against 175. Had we compared Qwen4 with the old settings alone, we would have published a lead of 36% and believed it.
 
